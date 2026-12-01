@@ -642,3 +642,60 @@ class TestCalDAVClient:
                 datetime.datetime.now(pytz.UTC),
                 datetime.datetime.now(pytz.UTC) + datetime.timedelta(hours=24),
             )
+
+    @patch("caldav.DAVClient")
+    def test_get_events_skips_cancelled_events(self, mock_dav_client):
+        """A VEVENT with STATUS:CANCELLED must not reach the event list.
+
+        Regression: the server keeps a deleted occurrence of a recurring
+        meeting as an expanded instance with STATUS:CANCELLED. The client
+        returned it, so the tray menu showed it and a notification fired.
+        """
+        import vobject
+
+        def make_event(uid, summary, status_line):
+            ical = (
+                "BEGIN:VCALENDAR\r\n"
+                "VERSION:2.0\r\n"
+                "BEGIN:VEVENT\r\n"
+                f"UID:{uid}\r\n"
+                f"SUMMARY:{summary}\r\n"
+                "DTSTART:20261201T110000Z\r\n"
+                "DTEND:20261201T113000Z\r\n"
+                "RECURRENCE-ID:20261201T110000Z\r\n"
+                f"{status_line}"
+                "END:VEVENT\r\n"
+                "END:VCALENDAR\r\n"
+            )
+            mock_event = MagicMock()
+            mock_event.vobject_instance = vobject.readOne(ical)
+            return mock_event
+
+        mock_calendar = MagicMock()
+        mock_calendar.name = "Test Calendar"
+        mock_calendar.date_search.return_value = [
+            make_event("cancelled-uid", "Cancelled sync", "STATUS:CANCELLED\r\n"),
+            make_event("confirmed-uid", "Confirmed sync", "STATUS:CONFIRMED\r\n"),
+            make_event("no-status-uid", "No status sync", ""),
+        ]
+        mock_principal = MagicMock()
+        mock_principal.calendars.return_value = [mock_calendar]
+        mock_dav_client.return_value.principal.return_value = mock_principal
+
+        client = CalDAVClient(
+            url="https://example.com/caldav",
+            username="test",
+            password="test123",
+            calendar_name="Test Calendar",
+        )
+        client.connect()
+
+        events = client.get_events(
+            datetime.datetime(2026, 12, 1, 0, 0, 0, tzinfo=pytz.UTC),
+            datetime.datetime(2026, 12, 2, 0, 0, 0, tzinfo=pytz.UTC),
+        )
+
+        assert sorted(event.uid for event in events) == [
+            "confirmed-uid",
+            "no-status-uid",
+        ]

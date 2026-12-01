@@ -285,6 +285,20 @@ class CalDAVClient:
                         else "No Title"
                     )
 
+                    # Skip cancelled events. The server keeps a deleted occurrence
+                    # of a recurring meeting as an instance with STATUS:CANCELLED
+                    # (RFC 5545 §3.8.1.11) instead of removing it.
+                    # isinstance guards against MagicMock values in tests.
+                    status = getattr(getattr(event_data, "status", None), "value", None)
+                    if (
+                        isinstance(status, str)
+                        and status.strip().upper() == "CANCELLED"
+                    ):
+                        logger.info(
+                            "Skipping cancelled event: %s (uid=%s)", summary, uid
+                        )
+                        continue
+
                     # Extract the current user's participation status (PARTSTAT) from ATTENDEE.
                     # Typical values: ACCEPTED, DECLINED, NEEDS-ACTION, TENTATIVE.
                     participation_status: Optional[str] = None

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.1.3] - 2026-12-01
+
+### Fixed
+- fix(sync): a cancelled event stayed in the events list and sent notifications. The server returns a deleted occurrence of a recurring meeting with `STATUS:CANCELLED`. The app now skips these events.
+
 ## [1.1.2] - 2026-11-17
 
 ### Fixed
